@@ -1,4 +1,3 @@
-//@unsupported
 int main() {
     int i = 100;
     int sum = 0;
