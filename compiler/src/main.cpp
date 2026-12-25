@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -32,6 +33,7 @@ int main(int argc, char **argv) {
     const char *filename = nullptr;
     bool no_optim = false;
     bool dump_ir = false;
+    vector<string> disabled_passes;
 
     for (int i = 1; i < argc; i++) {
         string arg = argv[i];
@@ -46,6 +48,8 @@ int main(int argc, char **argv) {
             dump_ir = true;
         } else if (arg == "--nooptim") {
             no_optim = true;
+        } else if (arg == "--disable-pass" && i + 1 < argc) {
+            disabled_passes.push_back(argv[++i]);
         } else if (!arg.empty() && arg[0] == '-') {
             cerr << "Unknown option: " << arg << endl;
             return 1;
@@ -54,7 +58,7 @@ int main(int argc, char **argv) {
         }
     }
     if (filename == nullptr) {
-        cerr << "usage: ifcc [--arch arm|x86, --nooptim, --dump-ir] path/to/file.c" << endl;
+        cerr << "usage: ifcc [--arch arm|x86, --nooptim, --disable-pass NAME, --dump-ir] path/to/file.c" << endl;
         exit(1);
     }
 
@@ -101,6 +105,16 @@ int main(int argc, char **argv) {
         optimizer.addPass(std::make_unique<optim::DeadRegDefEliminationPass>());
         optimizer.addPass(std::make_unique<optim::CopyRegChainPropagationPass>());
         optimizer.addPass(std::make_unique<optim::UnusedVariableEliminationPass>());
+    }
+    for (const string &name : disabled_passes) {
+        const auto names = optimizer.getPassNames();
+        if (!no_optim && std::find(names.begin(), names.end(), name) == names.end()) {
+            cerr << "error: unknown pass: " << name << " (available:";
+            for (const auto &n : names) cerr << " " << n;
+            cerr << ")" << endl;
+            return 1;
+        }
+        optimizer.disablePass(name);
     }
     optimizer.runOptimizations(cfg);
     // If the user passed --dump-ir, enable IR-as-assembly comments and dump
