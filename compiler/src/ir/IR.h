@@ -281,6 +281,10 @@ class CFG {
     // store the element values so the assembler can emit them in .data section.
     std::map<std::string, std::vector<int64_t>> globalArrayInitializers;
 
+    // Size in bytes of every global array (with or without initializer), so
+    // the assembler can reserve the whole array and not just one element.
+    std::map<std::string, int64_t> globalArrayBytes;
+
     // Return a list of global symbol names (unmangled) recorded in entry_bb.
     std::vector<std::string> get_global_symbols() const;
 

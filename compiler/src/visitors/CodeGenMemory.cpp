@@ -187,6 +187,7 @@ antlrcpp::Any visitDeclaration_no_semi(CodeGenVisitor* visitor, ifccParser::Decl
                 if (std::find(globals.begin(), globals.end(), var) == globals.end()) globals.push_back(var);
                 targetBB->set_is_array(var, true);
                 visitor->getCFG()->set_array_element_type(var, baseType);
+                visitor->getCFG()->globalArrayBytes[var] = totalSize;
                 if (totalSize > elemSizeLL) {
                     targetBB->allocate_bytes_on_symbol_table(totalSize - elemSizeLL);
                 }

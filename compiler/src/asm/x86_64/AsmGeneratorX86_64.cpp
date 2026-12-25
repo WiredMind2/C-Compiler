@@ -153,6 +153,15 @@ void AsmGeneratorX86_64::gen_asm(std::ostream& o) {
                 }
                 continue;
             }
+            // Global array without initializer: reserve the whole array, zeroed
+            auto bytesIt = cfg->globalArrayBytes.find(name);
+            if (bytesIt != cfg->globalArrayBytes.end()) {
+                o << ".globl " << name << "\n";
+                o << ".align 16\n";
+                o << name << ":\n";
+                o << "    .zero " << bytesIt->second << "\n";
+                continue;
+            }
             // Scalar global
             o << ".globl " << name << "\n";
             o << ".align 4\n";

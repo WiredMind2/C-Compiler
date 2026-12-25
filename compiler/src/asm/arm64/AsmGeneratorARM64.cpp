@@ -159,6 +159,8 @@ void AsmGeneratorARM64::gen_asm(std::ostream& o) {
                 for (int64_t val : arrIt->second) {
                     o << "    .long " << val << "\n";
                 }
+            } else if (cfg->globalArrayBytes.count(name)) {
+                o << "    .zero " << cfg->globalArrayBytes.at(name) << "\n";
             } else {
                 int64_t val = 0;
                 auto it = cfg->globalInitializers.find(name);
