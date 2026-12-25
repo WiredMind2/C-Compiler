@@ -29,11 +29,14 @@ Built with **ANTLR4** and **C++20**.
 ## Quick Start
 
 ```bash
-# 1. Install ANTLR4 (see docs/antlr4-installation.md)
-# 2. Configure compiler/config.mk
+# 1. Install ANTLR 4.13.2 (jar + C++ runtime): see docs/antlr4-installation.md
+#    Needs: g++ (C++20), make, java, python3, gcc (the tests assemble with it).
+# 2. Point the build at it. compiler/config.mk is git-ignored; copy a template and adjust the paths:
+cp compiler/config-wsl-2025.mk compiler/config.mk     # Linux/WSL, runtime installed in /usr/local
+# cp compiler/config-macos.mk compiler/config.mk      # macOS
 
-# Build the compiler
-cd compiler && make
+# 3. Build the compiler (from the repository root, or `cd compiler && make`)
+make
 
 # Compile a C source file to assembly
 ./compiler/ifcc input.c > output.s
@@ -146,16 +149,44 @@ The compiler runs 7 IR-level passes before assembly generation:
 6. **CopyRegChainPropagationPass** — collapses copy chains (`a = b; c = a` → `c = b`)
 7. **UnusedVariableEliminationPass** — removes variables never read from the symbol table
 
+### Measured effect of the optimizer
+
+Measured with `tools/bench-optim.py` on x86-64 (Debian 13 on WSL2, gcc 14.2). `--nooptim` disables every pass; `--disable-pass NAME` disables one (names: `stack-layout`, `store-load-stack-fold`, `store-load-to-register`, `constant-propagation`, `dead-reg-def-elim`, `copy-reg-chain-prop`, `unused-variable-elim`). Instruction count = assembly lines that are not directives or labels. Every measured program was checked against GCC (same stdout and exit status) in both modes.
+
+```bash
+python3 tools/bench-optim.py --runs 7 --ablate bench                 # 8 CPU-bound programs in bench/
+python3 tools/bench-optim.py --runs 1 --ablate --quiet testfiles/[01][0-9]_*   # the 291 test programs that gcc and ifcc both accept
+```
+
+| Set | Programs | Instructions off -> on | Memory-operand instructions off -> on | Runtime off -> on |
+|-----|----------|------------------------|----------------------------------------|-------------------|
+| `bench/` | 8 | 1749 -> 1416 (19.0% fewer) | 958 -> 480 (49.9% fewer) | 3.018 s -> 2.649 s (1.14x, median of 7 runs each) |
+| `testfiles/00..18` | 291 | 15037 -> 11574 (23.0% fewer) | 7127 -> 2641 (62.9% fewer) | not meaningful (programs run in under a millisecond) |
+
+Instructions added when one pass is disabled on its own (all others on), summed over the same program sets:
+
+| Pass | `bench/` | `testfiles/00..18` |
+|------|----------|--------------------|
+| `store-load-stack-fold` | +127 | +775 |
+| `store-load-to-register` | +110 | +1128 |
+| `constant-propagation` | +105 | +1227 |
+| `dead-reg-def-elim` | +117 | +1583 |
+| `copy-reg-chain-prop` | +12 | +114 |
+| `unused-variable-elim` | +0 | +23 |
+| `stack-layout` | +0 | +0 |
+
+`stack-layout` does not remove instructions: it reorders stack slots (user variables first, temporaries after). With it enabled the frames are slightly larger (`subq $N, %rsp` totals: 26352 without optimizations, 26576 with all passes, 26352 with all passes except `stack-layout`, on `bench/`).
+
 ---
 
 ## Build
 
 ```bash
-# Build compiler only
-cd compiler && make
+# Build compiler only (needs compiler/config.mk, see Quick Start)
+make                       # from the root; same as `cd compiler && make ifcc`
 
-# Build and run all tests
-make        # from root directory
+# Run all tests (builds first if needed)
+make test
 
 # Useful make targets (inside compiler/)
 make        # build 
@@ -169,7 +200,9 @@ For detailed build options and troubleshooting, see [docs/build.md](docs/build.m
 
 ## Testing
 
-The test suite uses `ifcc-test.py`, which compiles each test file with both `ifcc` and `gcc`, then compares their exit codes.
+The test suite uses `ifcc-test.py`, which compiles each test file with both `ifcc` and `gcc`, runs both executables, and compares their standard output and exit status. A program that `gcc` rejects must also be rejected by `ifcc`.
+
+How the runner counts: files containing `//@unsupported` are reported as unsupported (not failed) while they fail, and are counted as passed if they start working; `04_function_calls/12_function_getchar_putchar.c` is skipped because it loops on stdin. The x86-64 backend is the one that can be run on a Linux/x86-64 host; `--arch arm` emits Apple-style AArch64 assembly meant for macOS on Apple Silicon.
 
 ```bash
 # Run all tests
