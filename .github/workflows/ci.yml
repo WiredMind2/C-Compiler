@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [ main ]
 
+env:
+  # The jar and the C++ runtime must have the same version. When changing it, update both hashes.
+  ANTLR_VERSION: 4.13.2
+  ANTLR_JAR_SHA256: eae2dfa119a64327444672aff63e9ec35a20180dc5b8090b7a6ab85125df4d76
+  ANTLR_RUNTIME_SHA256: 0ed13668906e86dbc0dcddf30fdee68c10203dea4e83852b4edb810821bee3c4
+
 jobs:
   build-and-test:
     runs-on: [self-hosted, tetrazero]
@@ -15,18 +21,46 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.x'
-
-      - name: Install build dependencies
+      - name: Install missing build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential zip
+          missing=()
+          for dep in g++:g++ make:make cmake:cmake curl:curl java:default-jre-headless python3:python3; do
+            command -v "${dep%%:*}" >/dev/null || missing+=("${dep#*:}")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ca-certificates "${missing[@]}"
+          fi
+
+      - name: Restore ANTLR
+        id: antlr
+        uses: actions/cache@v6
+        with:
+          path: compiler/.antlr
+          key: antlr-${{ env.ANTLR_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install ANTLR
+        if: steps.antlr.outputs.cache-hit != 'true'
+        run: |
+          prefix="$PWD/compiler/.antlr"
+          mkdir -p "$prefix" "$RUNNER_TEMP/antlr/src"
+          cd "$RUNNER_TEMP/antlr"
+          curl -fsSL --proto '=https' --retry 3 \
+            -o antlr.jar "https://www.antlr.org/download/antlr-$ANTLR_VERSION-complete.jar" \
+            -o runtime.zip "https://www.antlr.org/download/antlr4-cpp-runtime-$ANTLR_VERSION-source.zip"
+          printf '%s  %s\n' "$ANTLR_JAR_SHA256" antlr.jar "$ANTLR_RUNTIME_SHA256" runtime.zip | sha256sum --check --strict
+          (cd src && cmake -E tar xf ../runtime.zip)
+          cmake -S src -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+            -DANTLR_BUILD_CPP_TESTS=OFF -DANTLR_BUILD_SHARED=OFF
+          cmake --build build --parallel "$(nproc)"
+          cmake --install build
+          cp antlr.jar "$prefix/"
 
       - name: Build
-        run: make -j
+        run: |
+          printf '%s\n' ANTLRJAR=.antlr/antlr.jar ANTLRINC=.antlr/include/antlr4-runtime \
+            ANTLRLIB=.antlr/lib/libantlr4-runtime.a > compiler/config.mk
+          make -j
 
       - name: Run tests
         run: make test

@@ -91,6 +91,26 @@ After installation, note these paths for the compiler configuration:
 | `ANTLRINC` | `/usr/local/include/antlr4-runtime/` |
 | `ANTLRLIB` | `/usr/local/lib/libantlr4-runtime.a` |
 
+### Installing without sudo
+
+The runtime can be installed in your home directory instead of `/usr/local`. This is the layout the numbers in the README were measured with (Debian 13 on WSL2, g++ 14.2, OpenJDK 21, ANTLR 4.13.2):
+
+```bash
+cd ~/antlr4-cpp-runtime-4.13.2-source && mkdir -p build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/antlr4-install/prefix -DWITH_DEMO=False
+make -j$(nproc) && make install
+```
+
+Then create `compiler/config.mk` (git-ignored):
+
+```make
+ANTLRJAR=$(HOME)/antlr4-install/antlr-4.13.2-complete.jar
+ANTLRINC=$(HOME)/antlr4-install/prefix/include/antlr4-runtime/
+ANTLRLIB=$(HOME)/antlr4-install/prefix/lib/libantlr4-runtime.a
+```
+
+The jar and the C++ runtime must have the same version. Debian's `antlr4` and `libantlr4-runtime-dev` packages are 4.9, which does not match the 4.13.2 jar.
+
 ## Verify Installation
 
 ```bash

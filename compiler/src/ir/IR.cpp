@@ -1,5 +1,6 @@
 #include "IR.h"
 
+#include <algorithm>
 #include <cassert>
 #include <iostream>
 #include <map>
@@ -173,6 +174,7 @@ int BasicBlock::get_var_index(string name) {
             if (sig) {
                 // Check all blocks in the function as a fallback (like before)
                 for (auto bb : sig->bbs) {
+                    if (!bb->is_visible(name)) continue;
                     int idx = bb->get_var_index_or_none(name);
                     if (idx != INT_MIN) return idx;
                 }
@@ -202,7 +204,7 @@ BasicBlock* BasicBlock::get_var_owner_bb(string name) {
             auto* sig = cfg->get_function(funcName);
             if (sig) {
                 for (auto bb : sig->bbs) {
-                    if (bb->get_var_index_or_none(name) != INT_MIN) return bb;
+                    if (bb->is_visible(name) && bb->get_var_index_or_none(name) != INT_MIN) return bb;
                 }
             }
         }
@@ -226,7 +228,7 @@ IRType BasicBlock::get_var_type(string name) {
             auto* sig = cfg->get_function(funcName);
             if (sig) {
                 for (auto bb : sig->bbs) {
-                    if (bb->SymbolType.find(name) != bb->SymbolType.end()) return bb->SymbolType[name];
+                    if (bb->is_visible(name) && bb->SymbolType.find(name) != bb->SymbolType.end()) return bb->SymbolType[name];
                 }
             }
         }
@@ -398,6 +400,13 @@ CFG::FunctionSignature* CFG::get_function(string name) {
 }
 
 std::vector<std::string> CFG::get_global_symbols() const { return globalSymbols; }
+
+bool CFG::is_global(const string& name) const {
+    const size_t at = name.find('@');
+    if (std::find(globalSymbols.begin(), globalSymbols.end(), name.substr(0, at)) == globalSymbols.end()) return false;
+    if (at != string::npos) return name.substr(at + 1) == global_bb->label;
+    return current_bb->get_var_owner_bb(name) == global_bb;
+}
 
 BasicBlock* CFG::create_function_entry(string name, IRType returnType, vector<IRType> paramTypes, vector<string> paramNames) {
     currentFunctionName = name;

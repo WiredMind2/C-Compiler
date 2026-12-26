@@ -479,9 +479,21 @@ antlrcpp::Any CodeGenVisitor::visitFor_loop(ifccParser::For_loopContext *ctx) {
     }
 
     //  init: either a declaration like 'int i = 0' (now in for_init) or an expression
+    // A declaration in the init clause lives in its own scope block, which stays on the
+    // scope stack until the loop is fully generated. Declaring it in the enclosing block
+    // made two sibling `for (int i ...)` loops resolve `i` to different variables.
+    BasicBlock *forScopeBB = nullptr;
     if (ctx->for_init() && ctx->for_init()->declaration_no_semi()) {
+        BasicBlock *preBB = cfg->current_bb;
+        forScopeBB = new BasicBlock(cfg, cfg->new_BB_name());
+        forScopeBB->functionName = preBB->functionName;
+        cfg->add_bb(forScopeBB);
+        preBB->exit_true = forScopeBB;
+        cfg->current_bb = forScopeBB;
+        cfg->getStackBBs().push_back(forScopeBB);
+
         BasicBlock *oldDeclTarget = cfg->decl_target_bb;
-        cfg->decl_target_bb = cfg->current_bb;
+        cfg->decl_target_bb = forScopeBB;
         this->visit(ctx->for_init()->declaration_no_semi());
         cfg->decl_target_bb = oldDeclTarget;
     } else if (ctx->for_init() && ctx->for_init()->expr()) {
@@ -531,6 +543,10 @@ antlrcpp::Any CodeGenVisitor::visitFor_loop(ifccParser::For_loopContext *ctx) {
     }
 
     // continue after loop
+    if (forScopeBB != nullptr) {
+        cfg->getStackBBs().pop_back();
+        forScopeBB->scope_closed = true;
+    }
     cfg->current_bb = afterBB;
 
     return 0;

@@ -177,6 +177,8 @@ antlrcpp::Any visitDeclaration_no_semi(CodeGenVisitor* visitor, ifccParser::Decl
             using SizeType = std::uint64_t;
             const SizeType numElements = static_cast<SizeType>(numElementsLL);
             const SizeType elemSize = static_cast<SizeType>(elemSizeLL);
+            // Sizes and stack offsets are ints; leave room for the rounding below.
+            if (numElements > (INT_MAX - 7) / elemSize) throw std::runtime_error("Array too large: '" + var + "'");
             const SizeType totalSizeU = numElements * elemSize;
             int totalSize = static_cast<int>(totalSizeU);
             int allocSize = (totalSize + 7) & ~7;  // round up
@@ -187,6 +189,7 @@ antlrcpp::Any visitDeclaration_no_semi(CodeGenVisitor* visitor, ifccParser::Decl
                 if (std::find(globals.begin(), globals.end(), var) == globals.end()) globals.push_back(var);
                 targetBB->set_is_array(var, true);
                 visitor->getCFG()->set_array_element_type(var, baseType);
+                visitor->getCFG()->globalArrayBytes[var] = totalSize;
                 if (totalSize > elemSizeLL) {
                     targetBB->allocate_bytes_on_symbol_table(totalSize - elemSizeLL);
                 }
