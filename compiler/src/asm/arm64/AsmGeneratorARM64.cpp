@@ -1,6 +1,5 @@
 #include "AsmGeneratorARM64.h"
 
-#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -89,12 +88,6 @@ std::string base_symbol_name(const std::string& name) {
     return (at == std::string::npos) ? name : name.substr(0, at);
 }
 
-bool is_global_symbol(const CFG* cfg, const std::string& name) {
-    const std::string base = base_symbol_name(name);
-    const auto globals = cfg->get_global_symbols();
-    return std::find(globals.begin(), globals.end(), base) != globals.end();
-}
-
 std::string global_symbol_label(const std::string& name) {
     const std::string base = base_symbol_name(name);
 #ifdef __APPLE__
@@ -105,7 +98,7 @@ std::string global_symbol_label(const std::string& name) {
 }
 
 std::string stack_mem_operand(CFG* cfg, std::ostream& o, const std::string& varName) {
-    if (is_global_symbol(cfg, varName)) {
+    if (cfg->is_global(varName)) {
         const std::string sym = global_symbol_label(varName);
 #ifdef __APPLE__
         o << "    adrp x16, " << sym << "@PAGE\n";
@@ -152,6 +145,12 @@ void AsmGeneratorARM64::gen_asm(std::ostream& o) {
         for (const auto& name : globals) {
             const std::string sym = global_symbol_label(name);
             auto arrIt = arrayInits.find(name);
+            auto bytesIt = cfg->globalArrayBytes.find(name);
+            if (arrIt == arrayInits.end() && bytesIt != cfg->globalArrayBytes.end()) {
+                // Zero-fill storage. Mach-O takes the alignment as a power of two.
+                o << ".comm " << sym << ", " << bytesIt->second << ", 4\n";
+                continue;
+            }
             o << ".globl " << sym << "\n";
             o << "    .align 2\n";
             o << sym << ":\n";
@@ -159,8 +158,6 @@ void AsmGeneratorARM64::gen_asm(std::ostream& o) {
                 for (int64_t val : arrIt->second) {
                     o << "    .long " << val << "\n";
                 }
-            } else if (cfg->globalArrayBytes.count(name)) {
-                o << "    .zero " << cfg->globalArrayBytes.at(name) << "\n";
             } else {
                 int64_t val = 0;
                 auto it = cfg->globalInitializers.find(name);
@@ -275,7 +272,7 @@ void AsmGeneratorARM64::visit(std::ostream& o, LoadStackInstr& instr) {
 }
 
 void AsmGeneratorARM64::visit(std::ostream& o, AddressOfSymbolInstr& instr) {
-    if (is_global_symbol(cfg, instr.src.name)) {
+    if (cfg->is_global(instr.src.name)) {
         const std::string sym = global_symbol_label(instr.src.name);
 #ifdef __APPLE__
         o << "    adrp " << reg_to_asm(instr.dest) << ", " << sym << "@PAGE\n";

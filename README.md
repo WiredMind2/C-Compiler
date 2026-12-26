@@ -30,7 +30,8 @@ Built with **ANTLR4** and **C++20**.
 
 ```bash
 # 1. Install ANTLR 4.13.2 (jar + C++ runtime): see docs/antlr4-installation.md
-#    Needs: g++ (C++20), make, java, python3, gcc (the tests assemble with it).
+#    Needs: g++ (C++20), make, java, python3, gcc 14+ (reference for the tests;
+#    gcc 13 accepts a program that the suite expects to be rejected).
 # 2. Point the build at it. compiler/config.mk is git-ignored; copy a template and adjust the paths:
 cp compiler/config-wsl-2025.mk compiler/config.mk     # Linux/WSL, runtime installed in /usr/local
 # cp compiler/config-macos.mk compiler/config.mk      # macOS
@@ -155,22 +156,22 @@ Measured with `tools/bench-optim.py` on x86-64 (Debian 13 on WSL2, gcc 14.2). `-
 
 ```bash
 python3 tools/bench-optim.py --runs 7 --ablate bench                 # 8 CPU-bound programs in bench/
-python3 tools/bench-optim.py --runs 1 --ablate --quiet testfiles/[01][0-9]_*   # the 291 test programs that gcc and ifcc both accept
+python3 tools/bench-optim.py --runs 1 --ablate --quiet testfiles/[01][0-9]_*   # the 292 test programs that gcc and ifcc both accept
 ```
 
 | Set | Programs | Instructions off -> on | Memory-operand instructions off -> on | Runtime off -> on |
 |-----|----------|------------------------|----------------------------------------|-------------------|
 | `bench/` | 8 | 1749 -> 1416 (19.0% fewer) | 958 -> 480 (49.9% fewer) | 3.018 s -> 2.649 s (1.14x, median of 7 runs each) |
-| `testfiles/00..18` | 291 | 15037 -> 11574 (23.0% fewer) | 7127 -> 2641 (62.9% fewer) | not meaningful (programs run in under a millisecond) |
+| `testfiles/00..18` | 292 | 15213 -> 11715 (23.0% fewer) | 7229 -> 2693 (62.7% fewer) | not meaningful (programs run in under a millisecond) |
 
 Instructions added when one pass is disabled on its own (all others on), summed over the same program sets:
 
 | Pass | `bench/` | `testfiles/00..18` |
 |------|----------|--------------------|
-| `store-load-stack-fold` | +127 | +775 |
-| `store-load-to-register` | +110 | +1128 |
-| `constant-propagation` | +105 | +1227 |
-| `dead-reg-def-elim` | +117 | +1583 |
+| `store-load-stack-fold` | +127 | +789 |
+| `store-load-to-register` | +110 | +1135 |
+| `constant-propagation` | +105 | +1236 |
+| `dead-reg-def-elim` | +117 | +1592 |
 | `copy-reg-chain-prop` | +12 | +114 |
 | `unused-variable-elim` | +0 | +23 |
 | `stack-layout` | +0 | +0 |

@@ -42,6 +42,7 @@ PASSES = [
     "unused-variable-elim",
 ]
 RUN_TIMEOUT = 20
+COMPILE_TIMEOUT = 60
 
 
 def collect(paths):
@@ -89,29 +90,51 @@ def run_exe(exe, runs=1):
     return out[0], out[1], statistics.median(times)
 
 
-def compile_ifcc(ifcc, src, extra):
-    r = subprocess.run([ifcc] + extra + [src], capture_output=True, text=True)
+def run_compiler(cmd):
+    """Return the compiler's stdout, or None if it fails or hangs."""
+    try:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=COMPILE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None
     return r.stdout if r.returncode == 0 else None
+
+
+def compile_ifcc(ifcc, src, extra):
+    return run_compiler([ifcc] + extra + [src])
 
 
 def build(asm, exe):
     with open(exe + ".s", "w") as f:
         f.write(asm)
-    return subprocess.run(["gcc", "-o", exe, exe + ".s"], capture_output=True).returncode == 0
+    return run_compiler(["gcc", "-o", exe, exe + ".s"]) is not None
+
+
+def positive_int(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
+
+
+def fewer(before, after):
+    return f"{100.0 * (before - after) / before if before else 0.0:.1f}% fewer"
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--ifcc", default=os.path.join(ROOT, "compiler", "ifcc"))
-    ap.add_argument("--runs", type=int, default=5, help="timed runs per executable (median is reported)")
+    ap.add_argument("--runs", type=positive_int, default=5, help="timed runs per executable (median is reported)")
     ap.add_argument("--static-only", action="store_true", help="do not run or time executables")
     ap.add_argument("--ablate", action="store_true", help="also disable each pass alone and report instruction counts")
     ap.add_argument("--quiet", action="store_true", help="only print the totals")
     args = ap.parse_args()
+    with tempfile.TemporaryDirectory(prefix="ifcc-bench-") as work:
+        return bench(args, work)
 
+
+def bench(args, work):
     files = collect(args.paths)
-    work = tempfile.mkdtemp(prefix="ifcc-bench-")
     rows, skipped, wrong = [], [], []
     ablate_failed = {p: 0 for p in PASSES}
 
@@ -120,7 +143,7 @@ def main():
         base = os.path.join(work, name.replace(os.sep, "_").replace("/", "_")[:-2])
         # GCC reference
         ref_exe = base + ".gcc"
-        if subprocess.run(["gcc", "-w", "-o", ref_exe, src], capture_output=True).returncode != 0:
+        if run_compiler(["gcc", "-w", "-o", ref_exe, src]) is None:
             skipped.append((name, "gcc rejects"))
             continue
         ref = None
@@ -187,9 +210,9 @@ def main():
     gm = math.exp(statistics.mean(math.log(r["opt"][0] / r["no"][0]) for r in rows))
     print()
     print(f"programs measured: {len(rows)}   skipped: {len(skipped)}   miscompiled: {len(wrong)}")
-    print(f"total instructions: noopt={n_no} opt={n_opt} ({100.0 * (n_no - n_opt) / n_no:.1f}% fewer)")
-    print(f"total memory-operand instructions: noopt={m_no} opt={m_opt} ({100.0 * (m_no - m_opt) / m_no:.1f}% fewer)")
-    print(f"total stack frame bytes (sum of subq $N, %rsp): noopt={f_no} opt={f_opt} ({100.0 * (f_no - f_opt) / f_no:.1f}% fewer)")
+    print(f"total instructions: noopt={n_no} opt={n_opt} ({fewer(n_no, n_opt)})")
+    print(f"total memory-operand instructions: noopt={m_no} opt={m_opt} ({fewer(m_no, m_opt)})")
+    print(f"total stack frame bytes (sum of subq $N, %rsp): noopt={f_no} opt={f_opt} ({fewer(f_no, f_opt)})")
     print(f"geometric mean of per-program opt/noopt instruction ratio: {gm:.3f}")
     if timed:
         t_no = sum(r["t_no"] for r in timed)

@@ -545,6 +545,7 @@ antlrcpp::Any CodeGenVisitor::visitFor_loop(ifccParser::For_loopContext *ctx) {
     // continue after loop
     if (forScopeBB != nullptr) {
         cfg->getStackBBs().pop_back();
+        forScopeBB->scope_closed = true;
     }
     cfg->current_bb = afterBB;
 

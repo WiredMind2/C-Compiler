@@ -102,6 +102,10 @@ class BasicBlock {
         return (it != SymbolIndex.end()) ? it->second : INT_MIN;
     }
 
+    // Whether the function-wide fallback lookup may find `name` in this block. Once a for-init
+    // scope is closed, only the mangled names (`i@BB3`) used by the generated IR still match.
+    bool is_visible(const string& name) const { return !scope_closed || name.find('@') != string::npos; }
+
     string resolve_var_name(string name) {
         if (name.substr(0, 4) == "!tmp") return name;
         BasicBlock* owner = get_var_owner_bb(name);
@@ -174,6 +178,7 @@ class BasicBlock {
     vector<IRInstr*> instrs;
     string test_var_name;
     bool is_loop = false;
+    bool scope_closed = false;
     BasicBlock* loop_continue_target = nullptr;
     BasicBlock* loop_break_target = nullptr;
     string functionName;
@@ -287,6 +292,10 @@ class CFG {
 
     // Return a list of global symbol names (unmangled) recorded in entry_bb.
     std::vector<std::string> get_global_symbols() const;
+
+    // Whether a variable name used by the IR of current_bb (`i@BB3`, or a bare `i`) designates a
+    // global. A local that shares the name of a global does not.
+    bool is_global(const string& name) const;
 
     // Return global array initializers
     const std::map<std::string, std::vector<int64_t>>& get_global_array_initializers() const { return globalArrayInitializers; }

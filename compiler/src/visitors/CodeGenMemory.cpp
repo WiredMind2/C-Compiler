@@ -177,6 +177,8 @@ antlrcpp::Any visitDeclaration_no_semi(CodeGenVisitor* visitor, ifccParser::Decl
             using SizeType = std::uint64_t;
             const SizeType numElements = static_cast<SizeType>(numElementsLL);
             const SizeType elemSize = static_cast<SizeType>(elemSizeLL);
+            // Sizes and stack offsets are ints; leave room for the rounding below.
+            if (numElements > (INT_MAX - 7) / elemSize) throw std::runtime_error("Array too large: '" + var + "'");
             const SizeType totalSizeU = numElements * elemSize;
             int totalSize = static_cast<int>(totalSizeU);
             int allocSize = (totalSize + 7) & ~7;  // round up

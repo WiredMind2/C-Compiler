@@ -1,6 +1,5 @@
 #include "AsmGeneratorX86_64.h"
 
-#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
@@ -81,13 +80,7 @@ string AsmGeneratorX86_64::reg_to_asm(const RegParam& p) {
 string AsmGeneratorX86_64::var_to_asm(const string& varName) {
     // If this variable is a global (declared in global_bb), reference it
     // via RIP-relative addressing: `name(%rip)`.
-    std::string base = varName;
-    auto atPos = varName.find('@');
-    if (atPos != std::string::npos) base = varName.substr(0, atPos);
-    auto globals = cfg->get_global_symbols();
-    if (std::find(globals.begin(), globals.end(), base) != globals.end()) {
-        return base + "(%rip)";
-    }
+    if (cfg->is_global(varName)) return varName.substr(0, varName.find('@')) + "(%rip)";
 
     int index = cfg->current_bb->get_var_index(varName);
     return to_string(index) + "(%rbp)";
@@ -153,13 +146,10 @@ void AsmGeneratorX86_64::gen_asm(std::ostream& o) {
                 }
                 continue;
             }
-            // Global array without initializer: reserve the whole array, zeroed
+            // Global array without initializer: reserve the whole array as zero-fill storage
             auto bytesIt = cfg->globalArrayBytes.find(name);
             if (bytesIt != cfg->globalArrayBytes.end()) {
-                o << ".globl " << name << "\n";
-                o << ".align 16\n";
-                o << name << ":\n";
-                o << "    .zero " << bytesIt->second << "\n";
+                o << ".comm " << name << ", " << bytesIt->second << ", 16\n";
                 continue;
             }
             // Scalar global

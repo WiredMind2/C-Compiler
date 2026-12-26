@@ -97,18 +97,16 @@ int main(int argc, char **argv) {
 
     // Run optimizations
     optim::OptimizationManager optimizer;
-    if (!no_optim) {
-        optimizer.addPass(std::make_unique<optim::StackLayoutPass>());
-        optimizer.addPass(std::make_unique<optim::StoreLoadStackFoldPass>());
-        optimizer.addPass(std::make_unique<optim::StoreLoadToRegisterPass>());
-        optimizer.addPass(std::make_unique<optim::ConstantPropagationPass>());
-        optimizer.addPass(std::make_unique<optim::DeadRegDefEliminationPass>());
-        optimizer.addPass(std::make_unique<optim::CopyRegChainPropagationPass>());
-        optimizer.addPass(std::make_unique<optim::UnusedVariableEliminationPass>());
-    }
+    optimizer.addPass(std::make_unique<optim::StackLayoutPass>());
+    optimizer.addPass(std::make_unique<optim::StoreLoadStackFoldPass>());
+    optimizer.addPass(std::make_unique<optim::StoreLoadToRegisterPass>());
+    optimizer.addPass(std::make_unique<optim::ConstantPropagationPass>());
+    optimizer.addPass(std::make_unique<optim::DeadRegDefEliminationPass>());
+    optimizer.addPass(std::make_unique<optim::CopyRegChainPropagationPass>());
+    optimizer.addPass(std::make_unique<optim::UnusedVariableEliminationPass>());
     for (const string &name : disabled_passes) {
         const auto names = optimizer.getPassNames();
-        if (!no_optim && std::find(names.begin(), names.end(), name) == names.end()) {
+        if (std::find(names.begin(), names.end(), name) == names.end()) {
             cerr << "error: unknown pass: " << name << " (available:";
             for (const auto &n : names) cerr << " " << n;
             cerr << ")" << endl;
@@ -116,7 +114,7 @@ int main(int argc, char **argv) {
         }
         optimizer.disablePass(name);
     }
-    optimizer.runOptimizations(cfg);
+    if (!no_optim) optimizer.runOptimizations(cfg);
     // If the user passed --dump-ir, enable IR-as-assembly comments and dump
     if (dump_ir) {
         cfg->set_emit_ir_comments(true);
